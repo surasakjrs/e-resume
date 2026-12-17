@@ -50,8 +50,8 @@ const partLabels: Record<Part, string> = {
   apps: "Apps",
   hobbies: "Hobbies",
   photo: "Photo",
-  phone: "Phone number",
   email: "Email",
+  phone: "Phone number",
 };
 
 // Preserve a readable one-page PDF while allowing a small final reduction for dense resumes.
@@ -85,7 +85,12 @@ function Sheet({ data, lang, parts }: { data: Resume; lang: Locale; parts: Recor
   const other: Locale = lang === "en" ? "th" : "en";
   const name = tr(p.name, lang);
   const altName = p.name[other] && p.name[other] !== name ? p.name[other] : "";
-  const contact = [tr(p.location, lang), parts.phone ? p.phone : "", parts.email ? p.email : ""].filter(Boolean);
+  const phoneDigits = p.phone.replace(/[\s().-]/g, "");
+  const contact = [
+    { text: tr(p.location, lang), href: "" },
+    { text: parts.email ? p.email : "", href: `mailto:${p.email}` },
+    { text: parts.phone ? p.phone : "", href: /^\+?\d+$/.test(phoneDigits) ? `tel:${phoneDigits}` : "" },
+  ].filter((item) => item.text);
   const kinds: GalleryKind[] = ["certificate", "training", "competition", "activity"];
   const hobbies = trList(p.hobbies, lang);
 
@@ -103,20 +108,18 @@ function Sheet({ data, lang, parts }: { data: Resume; lang: Locale; parts: Recor
             {altName && <span className="ml-[0.4em] text-[0.5em] font-medium tracking-normal text-neutral-500">{altName}</span>}
           </h1>
           {tr(p.headline, lang) && <p className="mt-[0.2em] text-[calc(10.5pt*var(--s))]">{tr(p.headline, lang)}</p>}
-          <p className="mt-[0.35em] break-words text-neutral-600">
-            {contact.map((c, i) => (
-              <span key={i}>
-                {i > 0 && <span className="mx-[0.5em] text-neutral-300">|</span>}
-                {c.includes("@") ? <a href={`mailto:${c}`}>{c}</a> : c}
-              </span>
-            ))}
-            {data.links.map((l) => (
-              <span key={l.id}>
-                <span className="mx-[0.5em] text-neutral-300">|</span>
-                <a href={l.url}>{prettyUrl(l.url)}</a>
-              </span>
-            ))}
-          </p>
+          {(contact.length > 0 || data.links.length > 0) && (
+            <p className="mt-[0.35em] flex flex-wrap items-baseline gap-x-[0.55em] text-neutral-600">
+              {contact.map(({ text, href }, i) => (
+                <span key={i} className="min-w-0 max-w-full border-neutral-300 not-first:border-l not-first:pl-[0.55em]">
+                  {href ? <a href={href}>{text}</a> : text}
+                </span>
+              ))}
+              {data.links.map((link) => (
+                <a key={link.id} href={link.url} className="min-w-0 max-w-full">{prettyUrl(link.url)}</a>
+              ))}
+            </p>
+          )}
         </header>
 
       {parts.summary && tr(p.summary, lang) && (
@@ -282,7 +285,12 @@ export function ResumePdf({
   onLangChange: (lang: Locale) => void;
   onClose: () => void;
 }) {
-  const data = useMemo(() => forPdf(all), [all]);
+  // Contact edits belong to this PDF session only, never to the public profile.
+  const [contact, setContact] = useState({ email: all.profile.email, phone: all.profile.phone });
+  const data = useMemo(() => forPdf({
+    ...all,
+    profile: { ...all.profile, email: contact.email.trim(), phone: contact.phone.trim() },
+  }), [all, contact]);
   const setLang = onLangChange;
   const [parts, setParts] = useState<Record<Part, boolean>>({
     summary: true,
@@ -499,12 +507,35 @@ export function ResumePdf({
         <fieldset className="hidden w-56 shrink-0 overflow-y-auto border-r border-rule bg-paper p-4 print:hidden md:block">
           <legend className="sr-only">Sections to include</legend>
           <p className="mb-2 text-sm font-medium">Include</p>
-          {(Object.keys(partLabels) as Part[]).map((k) => (
-            <label key={k} className={`flex items-center gap-2 py-1.5 text-sm ${available[k] ? "cursor-pointer" : "text-muted/60"}`}>
-              <input type="checkbox" disabled={exporting || !available[k]} checked={shown[k]} onChange={(e) => setParts({ ...parts, [k]: e.target.checked })} className="size-4 accent-current" />
-              {partLabels[k]}
-            </label>
-          ))}
+          {(Object.keys(partLabels) as Part[]).map((k) => {
+            const label = lang === "th" && k === "email" ? "อีเมล"
+              : lang === "th" && k === "phone" ? "เบอร์โทรศัพท์" : partLabels[k];
+            return (
+              <div key={k}>
+                <label className={`flex items-center gap-2 py-1.5 text-sm ${available[k] ? "cursor-pointer" : "text-muted/60"}`}>
+                  <input type="checkbox" disabled={exporting || !available[k]} checked={shown[k]} onChange={(e) => setParts({ ...parts, [k]: e.target.checked })} className="size-4 accent-current" />
+                  {label}
+                </label>
+                {(k === "email" || k === "phone") && (
+                  <input
+                    type={k === "email" ? "email" : "tel"}
+                    aria-label={label}
+                    placeholder={label}
+                    autoComplete="off"
+                    disabled={exporting}
+                    value={contact[k]}
+                    onChange={(e) => setContact({ ...contact, [k]: e.target.value })}
+                    className="mb-1 w-full rounded-md border border-rule bg-paper px-2 py-1.5 text-sm"
+                  />
+                )}
+              </div>
+            );
+          })}
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            {lang === "th"
+              ? "ข้อมูลติดต่อที่แก้ไขที่นี่ใช้เฉพาะ PDF และจะถูกล้างเมื่อปิดหน้าต่างนี้"
+              : "Contact edits apply to this PDF only and reset when you close this window."}
+          </p>
           <p className="mt-4 text-xs leading-relaxed text-muted">
             Uses what&apos;s in the editor now, including unpublished changes. Download creates a PDF file directly.
           </p>

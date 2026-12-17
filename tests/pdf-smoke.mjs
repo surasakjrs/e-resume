@@ -56,6 +56,12 @@ try {
       { depth: 0, tag: "div", style: { "font-family": '"Noto Sans Thai"', "font-size": "18px", "font-weight": "400", "padding-top": "32px", "padding-left": "32px", "color": "black" } },
       { depth: 1, tag: "p", style: { "margin-top": "0px" } },
       { depth: 2, tag: "#text", text: label },
+      { depth: 1, tag: "a", href: "mailto:sample@example.org" },
+      { depth: 2, tag: "#text", text: "sample@example.org" },
+      { depth: 1, tag: "a", href: "tel:+66800000000", style: { "margin-left": "12px" } },
+      { depth: 2, tag: "#text", text: "+66 80 000 0000" },
+      { depth: 1, tag: "a", href: "tel:invalid", style: { "margin-left": "12px" } },
+      { depth: 2, tag: "#text", text: "Invalid" },
     ] }));
     assert.equal(response.status, 200, "PDF export " + lang + ": " + (response.ok ? "OK" : await response.text()));
     assert.equal(response.headers.get("content-type"), "application/pdf");
@@ -70,6 +76,10 @@ try {
     const text = (await page.getTextContent()).items.map((item) => item.str || "").join("");
     const normalize = (s) => s.normalize("NFC").replace(/\s+/g, "");
     assert.ok(normalize(text).includes(normalize(label)), "Extractable " + lang + " text: " + text);
+    const links = (await page.getAnnotations()).map((a) => a.unsafeUrl || a.url);
+    assert.ok(links.includes("mailto:sample@example.org"), "Email link " + lang);
+    assert.ok(links.includes("tel:+66800000000"), "Phone link " + lang);
+    assert.ok(!links.includes("tel:invalid"), "Invalid phone link omitted " + lang);
     await loadingTask.destroy();
     console.log("PASS", lang, "A4 1 page, PDF attachment, extractable text");
   }
