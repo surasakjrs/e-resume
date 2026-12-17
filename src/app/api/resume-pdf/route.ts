@@ -22,7 +22,7 @@ const safeStyle = (style: Record<string, string> = {}, keys: readonly string[]) 
     .map(([key, value]) => key + ":" + value).join(";");
 const fontData = /^data:font\/(?:woff2|woff);base64,[A-Za-z0-9+/]+={0,2}$/;
 const imageData = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
-const validHref = (url = "") => /^(?:https?:\/\/|mailto:)/i.test(url) ? url : "";
+const validHref = (url = "") => /^(?:https?:\/\/|mailto:|tel:\+?\d+$)/i.test(url) ? url : "";
 
 function renderSnapshot(snapshot: z.infer<typeof snapshotSchema>) {
   const { nodes, fonts, lang } = snapshot;
